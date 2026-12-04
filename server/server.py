@@ -46,8 +46,8 @@ BACKUP_DIR = DATA_DIR / "backups"
 # ask to use a power or vote in a poll; the teacher reads them.
 DATA_KEYS = {"characters", "teams", "powers", "messages", "punishments",
              "shownMessages", "shownPlayers", "changeLog", "undoStack",
-             "pictureCodes", "poll", "signup", "events", "dailyEvent", "damages", "refill"}
-PUBLIC_KEYS = {"characters", "teams", "powers", "dailyEvent"}
+             "pictureCodes", "poll", "signup", "events", "dailyEvent", "damages", "refill", "look"}
+PUBLIC_KEYS = {"characters", "teams", "powers", "dailyEvent", "look"}
 SERVER_KEYS = {"powerRequests", "pollVotes"}
 
 PICTURE_COUNT = 12            # pictures a student chooses from ...
@@ -220,7 +220,7 @@ def tidy_history(e):
             "p": str(e.get("p", ""))[:40], "u": str(e.get("u", ""))[:32]}
 
 
-XP_PER_LEVEL = 5000          # must match app.js
+XP_PER_LEVEL = 2000          # must match app.js
 MAX_LEVEL = 7
 
 
@@ -334,6 +334,44 @@ def add_signup_character(character, code):
                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, rev = excluded.rev",
                        (key, json.dumps(value), rows.get(key, (None, 0))[1] + 1))
     return None
+
+
+def learn_power(student_id, power_id):
+    """
+    A student picks a new power: one power per level (level 2 = 2 powers, and
+    so on), from their own class, unlocked at their level, not one they have.
+    Returns (error, power name).
+    """
+    with _write_lock, connect() as db:
+        rows = {k: (json.loads(v), r) for k, v, r in db.execute(
+            "SELECT key, value, rev FROM data WHERE key IN ('characters', 'powers', 'changeLog')")}
+        characters = rows.get("characters", ([], 0))[0]
+        me = find_character(characters, student_id)
+        powers = [tidy_power(p) for p in rows.get("powers", ([], 0))[0] if isinstance(p, dict)]
+        power = next((p for p in powers if p["id"] == power_id), None)
+        own = [str(p) for p in (me.get("powers") or [])] if me else []
+        if not me:
+            return "Your character could not be found.", ""
+        if not own or len(own) >= level_of(me):
+            return "You have all the powers your level allows. Reach the next level for another one.", ""
+        if not power or power["id"] in own:
+            return "Choose one of the powers shown.", ""
+        if power["class"] and power["class"] != me.get("type"):
+            return "%s is only for %ss." % (power["name"], power["class"]), ""
+        if power["level"] > level_of(me):
+            return "%s unlocks at level %d." % (power["name"], power["level"]), ""
+        me["powers"] = own + [power["id"]]
+        log = rows.get("changeLog", ([], 0))[0]
+        new_values = {
+            "characters": characters,
+            "changeLog": (log + [{"time": time.strftime("%d/%m/%Y, %I:%M:%S %p"),
+                                  "text": "%s chose a new power: %s" % (me.get("name", ""), power["name"])}])[-200:],
+        }
+        for key, value in new_values.items():
+            db.execute("INSERT INTO data (key, value, rev) VALUES (?, ?, ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value = excluded.value, rev = excluded.rev",
+                       (key, json.dumps(value), rows.get(key, (None, 0))[1] + 1))
+    return None, power["name"]
 
 
 # ---- Daily refill -------------------------------------------------------------
@@ -698,7 +736,8 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/student-login": self.post_student_login, "/api/student-logout": self.post_student_logout,
                   "/api/power-request": self.post_power_request, "/api/power-request-cancel": self.post_request_cancel,
                   "/api/vote": self.post_vote, "/api/request-resolve": self.post_request_resolve,
-                  "/api/signup": self.post_signup, "/api/history": self.post_history}
+                  "/api/signup": self.post_signup, "/api/history": self.post_history,
+                  "/api/learn-power": self.post_learn_power}
         if path not in routes:
             self.close_connection = True
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
@@ -876,6 +915,16 @@ class Handler(BaseHTTPRequestHandler):
             return (requests + [request])[-200:]
         update_server_key("powerRequests", add)
         self.send_json(HTTPStatus.OK, {"ok": True, "request": request})
+
+    def post_learn_power(self, body):
+        student = self.needs_student()
+        if not student:
+            return
+        error, name = learn_power(student, str(body.get("powerId", ""))[:40])
+        if error:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": error})
+            return
+        self.send_json(HTTPStatus.OK, {"ok": True, "power": name})
 
     def post_request_cancel(self, body):
         student = self.needs_student()

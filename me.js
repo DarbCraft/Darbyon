@@ -414,6 +414,52 @@ Darbyon.ready(() => {
         document.body.appendChild(overlay);
     }
 
+    // A player owed a power (one per level) is asked to choose one each time
+    // they open their page, until they have.
+    let choosingOpen = false;
+    function askToChoosePower(character) {
+        const owed = Darbyon.powersToChoose(character);
+        if (!owed || choosingOpen) return;
+        choosingOpen = true;
+        const level = Darbyon.getLevel(character.xp);
+        const overlay = el('div', null, 'level-up choose-power');
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-labelledby', 'choosePowerTitle');
+        const card = el('div', null, 'level-up-card choose-card');
+        const title = Darbyon.iconText('sparkle', 'Choose a new power!', 'p', 'level-up-title');
+        title.id = 'choosePowerTitle';
+        card.appendChild(title);
+        card.appendChild(el('p', 'You are level ' + level + ', so you can have ' + level + ' powers.' +
+            (owed > 1 ? ' You have ' + owed + ' to choose.' : ''), 'level-up-text'));
+        const notice = el('p', '', 'notice error');
+        notice.setAttribute('role', 'alert');
+        const grid = el('div', null, 'power-grid choose-grid');
+        Darbyon.choosablePowers(character).forEach(power => {
+            const option = powerCard(power, false, false);
+            const pick = button('Choose ' + power.name, '', async () => {
+                grid.querySelectorAll('button').forEach(b => { b.disabled = true; });
+                const result = await Darbyon.learnPower(power.id);
+                if (!result.ok) {
+                    notice.textContent = result.error;
+                    grid.querySelectorAll('button').forEach(b => { b.disabled = false; });
+                    return;
+                }
+                overlay.remove();
+                choosingOpen = false;
+                Darbyon.toast('You learned ' + power.name + '!', 'sparkle');
+                await Darbyon.refresh(true);
+                render();
+            });
+            option.appendChild(pick);
+            grid.appendChild(option);
+        });
+        card.appendChild(notice);
+        card.appendChild(grid);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+    }
+
     function render() {
         const info = Darbyon.me();
         if (!info || !info.character) {
@@ -458,6 +504,7 @@ Darbyon.ready(() => {
         about.appendChild(stats);
         hero.appendChild(about);
         main.appendChild(hero);
+        askToChoosePower(me);      // under the level-up message, so that shows first
         celebrateLevel(me);
 
         // What happened to my last request

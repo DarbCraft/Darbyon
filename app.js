@@ -32,7 +32,7 @@ const Darbyon = (() => {
     // treat the pictures as new and fetch them again instead of showing
     // copies they saved earlier.
     const AVATAR_VERSION = 4;
-    const XP_PER_LEVEL = 5000;
+    const XP_PER_LEVEL = 2000;
     const MAX_LEVEL = 7;
     const UNDO_LIMIT = 20;
     const LOG_LIMIT = 200;
@@ -40,7 +40,7 @@ const Darbyon = (() => {
     // Everything that makes up a class. Used by backup and restore.
     const DATA_KEYS = ['characters', 'teams', 'powers', 'messages', 'punishments',
                        'shownMessages', 'shownPlayers', 'changeLog', 'undoStack',
-                       'pictureCodes', 'poll', 'signup', 'events', 'dailyEvent', 'damages', 'refill'];
+                       'pictureCodes', 'poll', 'signup', 'events', 'dailyEvent', 'damages', 'refill', 'look'];
 
     // The pictures students tap, in order, to log in to their own character:
     // sports teams, shown as the team's name in its colours with the sport's
@@ -741,6 +741,26 @@ const Darbyon = (() => {
         const own = all.filter(p => character.powers.indexOf(p.id) !== -1);
         return own.length ? own : all.filter(p => !p.class || p.class === character.type);
     }
+
+    // ---- Choosing new powers ------------------------------------------------
+    // One power per level: a level 2 player may have 2 powers, and so on. A
+    // player with fewer gets to choose one from their class, unlocked at their
+    // level. (A player with no powers of their own can already use them all.)
+
+    function powersToChoose(character) {
+        if (!character.powers.length) return 0;
+        const owed = getLevel(character.xp) - character.powers.length;
+        return owed > 0 && choosablePowers(character).length ? owed : 0;
+    }
+
+    function choosablePowers(character) {
+        const level = getLevel(character.xp);
+        return getPowers()
+            .filter(p => character.powers.indexOf(p.id) === -1 && (!p.class || p.class === character.type) && p.level <= level)
+            .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+    }
+
+    const learnPower = powerId => postJson('api/learn-power', { powerId: powerId });
 
     // Why a player cannot use a power yet, or '' if they can.
     function powerLock(character, power) {
@@ -1447,12 +1467,26 @@ const Darbyon = (() => {
     }
 
     // A player's picture. Players who have not chosen one get their initial.
+    // Avatar look: 'auto' (Christmas avatars through December, Perth time),
+    // 'christmas' or 'normal'. Set by the teacher on Settings.
+    const getAvatarLook = () => {
+        const look = (read('look', [])[0] || {}).avatars;
+        return look === 'christmas' || look === 'normal' ? look : 'auto';
+    };
+    function setAvatarLook(look) {
+        write('look', [{ avatars: look }]);
+    }
+    function christmasAvatars() {
+        const look = getAvatarLook();
+        return look === 'christmas' || (look === 'auto' && perthDate().slice(5, 7) === '12');
+    }
+
     function avatarImage(character, className) {
         if (!character.avatar) {
             return el('span', (character.name || '?').trim().charAt(0).toUpperCase(), 'avatar avatar-empty ' + (className || ''));
         }
         const img = document.createElement('img');
-        img.src = 'avatars/' + character.avatar + '.svg?v=' + AVATAR_VERSION;
+        img.src = 'avatars/' + (christmasAvatars() ? 'christmas/' : '') + character.avatar + '.svg?v=' + AVATAR_VERSION;
         img.alt = '';
         img.className = 'avatar ' + (className || '');
         return img;
@@ -1705,7 +1739,8 @@ const Darbyon = (() => {
         icon, iconText, fillIcons, STAT_ICONS, EVENT_ICONS,
         undoAction, lastUndoId: () => lastUndo, undoSpin, getHistory,
         getPowers, savePower, deletePower, applyPower, describeEffect, powersFor, maxOf, powerWasted,
-        getRefill, saveRefill,
+        getRefill, saveRefill, getAvatarLook, setAvatarLook,
+        powersToChoose, choosablePowers, learnPower,
         addPowerPack, powerLock, describePower, REACH, POWER_PACK,
         getEvents, saveEvents, spinDestiny, todaysEvent, clearTodaysEvent, perthDate, EVENT_KINDS,
         getDamages, saveDamages, dealDamage,

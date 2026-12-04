@@ -186,6 +186,15 @@ students appear within about 8 seconds.
   their class's limit. It happens the first time anyone opens the site that day and
   counts weekends too. Change the amounts or switch it off on Settings → Powers.
 
+## Levels and choosing new powers
+
+- Players level up every 2,000 XP (level 2 at 2,000, level 3 at 4,000, up to level 7).
+- Every level earns one power: a level 2 player can have 2 powers, and so on. When a
+  student has fewer powers than their level, My Character asks them to choose one each
+  time they open it, from their class's powers that their level has unlocked. The
+  change log shows what they chose. A student with no powers of their own (who can use
+  them all) is not asked.
+
 ## The classroom Board
 
 **Board** is the page for the projector. Open tools from the bar along the

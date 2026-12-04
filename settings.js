@@ -876,6 +876,7 @@ Darbyon.ready(() => {
         renderEvents();
         renderDamages();
         renderRefill();
+        byId('avatarLook').value = Darbyon.getAvatarLook();
     }
 
     if (Darbyon.isServer()) {
@@ -885,6 +886,13 @@ Darbyon.ready(() => {
 
     // New students may sign up while this page is open, so keep up with them.
     Darbyon.onChange(renderAll, { poll: Darbyon.isServer(), every: 8000 });
+    // ---- Avatar look ----
+
+    byId('avatarLook').addEventListener('change', () => {
+        Darbyon.setAvatarLook(byId('avatarLook').value);
+        renderAll();
+    });
+
     // ---- Daily refill ----
 
     function renderRefill() {

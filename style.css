@@ -1166,3 +1166,13 @@ summary svg.icon { margin-left: 2px; }
 .refill-form .wide-hint { grid-column: 1 / -1; margin: 0; }
 .refill-form .actions { align-items: center; }
 .refill-form .notice { margin: 0; }
+
+/* Settings: avatar look */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.look-setting { margin-bottom: 22px; }
+.look-setting select { width: auto; min-width: 180px; }
+
+/* My Character: choosing a new power after levelling up */
+.choose-card { max-width: 860px; max-height: 88dvh; overflow: auto; }
+.choose-grid { margin-top: 14px; text-align: left; }
+.choose-power .power-card button { width: 100%; }
